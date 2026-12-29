@@ -1,0 +1,8 @@
+{
+  "name": "STS Approach — Space Shuttle Landing Simulator",
+  "description": "First-person Space Shuttle landing simulator featuring an authentic collimated HUD, realistic glider aerodynamics, customizable weather, HAC and final approach starts, touchdown scoring, and 3D replay analysis.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
