@@ -6,7 +6,6 @@ import type {
   LeaderboardEntryWithReplay,
   ValidatedLeaderboardInput,
 } from './leaderboard';
-import { buildSeedLeaderboardEntries } from './seedReplays';
 import { LANDING_SITE_LIST } from './sites';
 import type { LandingScore, ReplayFrame, ScoreMetric, SiteId, StartPointId, TimeOfDayId, WeatherConfig } from './types';
 
@@ -70,60 +69,12 @@ function initSchema(db: DatabaseLike): void {
 
     CREATE INDEX IF NOT EXISTS idx_leaderboard_site_rank
       ON leaderboard_entries (site_id, total_score DESC, crashed ASC, elapsed_time_s ASC, created_at ASC);
+
+    DELETE FROM leaderboard_entries WHERE is_seed = 1;
   `);
 }
 
-function seedIfEmpty(db: DatabaseLike): void {
-  const row = db.prepare('SELECT COUNT(*) AS cnt FROM leaderboard_entries').get();
-  const count = Number(row?.cnt ?? 0);
-  if (count > 0) return;
-
-  const seeds = buildSeedLeaderboardEntries();
-  const insertEntry = db.prepare(`
-    INSERT INTO leaderboard_entries (
-      site_id, pilot_name, total_score, grade, rating_title, summary,
-      crashed, overrun, rollout_distance_ft, elapsed_time_s,
-      start_point, time_of_day, weather_json, touchdown_time,
-      metrics_json, frame_count, is_seed, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
-  `);
-  const insertReplay = db.prepare(`
-    INSERT INTO leaderboard_replays (entry_id, replay_frames_json)
-    VALUES (?, ?)
-  `);
-
-  db.exec('BEGIN');
-  try {
-    for (const s of seeds) {
-      const result = insertEntry.run(
-        s.siteId,
-        s.pilotName,
-        s.totalScore,
-        s.grade,
-        s.ratingTitle,
-        s.summary,
-        s.crashed ? 1 : 0,
-        s.overrun ? 1 : 0,
-        s.rolloutDistanceFt,
-        s.elapsedTimeS,
-        s.startPoint,
-        s.timeOfDay,
-        JSON.stringify(s.weather),
-        s.touchdownTime,
-        JSON.stringify(s.metrics),
-        s.replayFrames.length,
-        s.createdAt
-      );
-      insertReplay.run(Number(result.lastInsertRowid), JSON.stringify(s.replayFrames));
-    }
-    db.exec('COMMIT');
-  } catch (err) {
-    db.exec('ROLLBACK');
-    throw err;
-  }
-}
-
-export function openLeaderboardDb(dbPath = DEFAULT_DB_PATH, shouldSeed = true): DatabaseLike {
+export function openLeaderboardDb(dbPath = DEFAULT_DB_PATH): DatabaseLike {
   if (dbPath === DEFAULT_DB_PATH && cachedDb && cachedDbPath === dbPath) {
     return cachedDb;
   }
@@ -134,9 +85,6 @@ export function openLeaderboardDb(dbPath = DEFAULT_DB_PATH, shouldSeed = true): 
   const { DatabaseSync } = loadSqliteModule();
   const db = new DatabaseSync(dbPath);
   initSchema(db);
-  if (shouldSeed) {
-    seedIfEmpty(db);
-  }
   if (dbPath === DEFAULT_DB_PATH) {
     cachedDb = db;
     cachedDbPath = dbPath;
